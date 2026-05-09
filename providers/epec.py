@@ -3,21 +3,7 @@ from datetime import datetime
 
 from os import getenv
 from dotenv import load_dotenv
-from utils import generar_nombre_factura
-
-
-
-def verificar_response(response):
-    if response.status != 200:
-        print("Error HTTP:", response.status)
-        return False
-
-    content_type = response.headers.get("content-type", "")
-    if "pdf" not in content_type:
-        print("Respuesta no es PDF:", content_type)
-        return False
-
-    return True
+from utils import generar_nombre_factura,verificar_response
 
 
 def descargar_epec():
@@ -31,35 +17,40 @@ def descargar_epec():
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=False)
-        context = browser.new_context()
-        page = context.new_page()
 
-        page.goto("https://www.epec.com.ar/tramites/pagos")
-        page.wait_for_selector("#numero_cliente")
+        try:
+            context = browser.new_context()
+            page = context.new_page()
 
-        page.fill("#numero_cliente", cliente)
-        page.fill("#numero_contrato", contrato)
+            page.goto("https://www.epec.com.ar/tramites/pagos")
+            page.wait_for_selector("#numero_cliente")
 
-        page.click("button[type='submit']")
+            page.fill("#numero_cliente", cliente)
+            page.fill("#numero_contrato", contrato)
 
-        page.wait_for_selector("a[href*='/api/reportes/']")
-        link = page.locator("a[href*='/api/reportes/']").get_attribute("href")
+            page.click("button[type='submit']")
 
-        if not link:
-            print("No se encontró la factura")
-            return
+            page.wait_for_selector("a[href*='/api/reportes/']")
 
-        full_url = "https://www.epec.com.ar" + link
-        response = context.request.get(full_url)
+            link = page.locator("a[href*='/api/reportes/']").get_attribute("href")
 
-        if not verificar_response(response):
-            return
+            if not link:
+                print("[WARN] EPEC: no se encontró la factura")
+                return
 
-        with open(generar_nombre_factura("epec"), "wb") as f:
-            f.write(response.body())
+            full_url = "https://www.epec.com.ar" + link
+            response = context.request.get(full_url)
 
-        print("Factura de EPEC: ✅")
-        browser.close()
+            if not verificar_response(response):
+                return
+
+            with open(generar_nombre_factura("epec"), "wb") as f:
+                f.write(response.body())
+
+            print("[OK] Factura de EPEC descargada")
+
+        finally:
+            browser.close()
 
 
 if __name__ == "__main__":
